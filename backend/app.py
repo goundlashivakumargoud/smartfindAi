@@ -188,7 +188,10 @@ def serialize_item(row, item_type: str, current_user=None, include_private_conta
 
 @app.route("/uploads/<path:filename>", methods=["GET"])
 def serve_upload(filename):
-    return send_from_directory(Config.UPLOAD_FOLDER, filename)
+    runtime_path = Path(Config.UPLOAD_FOLDER) / filename
+    if runtime_path.exists():
+        return send_from_directory(Config.UPLOAD_FOLDER, filename)
+    return send_from_directory(Config.BUNDLED_UPLOAD_FOLDER, filename)
 
 
 @app.route("/api/health", methods=["GET"])

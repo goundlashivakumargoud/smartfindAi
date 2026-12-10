@@ -98,7 +98,10 @@ class ImageIntelligenceAgent:
         if not image_path:
             return {}
 
-        full_path = Path(Config.UPLOAD_FOLDER) / Path(image_path).name
+        file_name = Path(image_path).name
+        full_path = Path(Config.UPLOAD_FOLDER) / file_name
+        if not full_path.exists():
+            full_path = Path(Config.BUNDLED_UPLOAD_FOLDER) / file_name
         if not full_path.exists():
             return {}
 

@@ -21,9 +21,19 @@ class Config:
     PORT = int(os.getenv("FLASK_PORT", "5000"))
     DEBUG = os.getenv("FLASK_DEBUG", "true").lower() == "true"
 
+    # Detect Vercel serverless environment (where only /tmp is writable)
+    IS_VERCEL = os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV") is not None
+
     # Database and file uploads
-    DATABASE_PATH = str(BACKEND_DIR / "database" / "smartfind.db")
-    UPLOAD_FOLDER = str(BACKEND_DIR / "uploads")
+    BUNDLED_UPLOAD_FOLDER = str(BACKEND_DIR / "uploads")
+    DATABASE_PATH = os.getenv(
+        "DATABASE_PATH",
+        "/tmp/smartfind.db" if IS_VERCEL else str(BACKEND_DIR / "database" / "smartfind.db"),
+    )
+    UPLOAD_FOLDER = os.getenv(
+        "UPLOAD_FOLDER",
+        "/tmp/smartfind_uploads" if IS_VERCEL else BUNDLED_UPLOAD_FOLDER,
+    )
     ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
     MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "5"))
     MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024

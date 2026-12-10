@@ -11,7 +11,11 @@ from config import Config
 
 
 def _create_sample_image(filename: str, bg_color: tuple, accent_color: tuple, shape: str) -> str:
-    """Create a clean, deterministic sample item image in backend/uploads/ using Pillow."""
+    """Create a clean, deterministic sample item image if not already bundled."""
+    bundled_path = Path(Config.BUNDLED_UPLOAD_FOLDER) / filename
+    if bundled_path.exists():
+        return filename
+
     upload_dir = Path(Config.UPLOAD_FOLDER)
     upload_dir.mkdir(parents=True, exist_ok=True)
     file_path = upload_dir / filename
