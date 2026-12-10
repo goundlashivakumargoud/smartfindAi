@@ -1,4 +1,48 @@
-"""Database package for SmartFind AI."""
-from .db import get_db_connection, init_db
+"""Database package for SmartFind AI (PostgreSQL + SQLite dual-dialect)."""
+from .db import (
+    engine,
+    SessionLocal,
+    get_db_connection,
+    get_db_session,
+    init_db,
+)
+from .models import (
+    Base,
+    Role,
+    User,
+    LostItem,
+    FoundItem,
+    ImageAsset,
+    AIMatch,
+    OwnershipClaim,
+    Notification,
+    RecoveryRecord,
+    AuditLog,
+    AgentTask,
+    NotificationPreference,
+    EmailLog,
+    SupportTicket,
+)
 
-__all__ = ["get_db_connection", "init_db"]
+__all__ = [
+    "engine",
+    "SessionLocal",
+    "get_db_connection",
+    "get_db_session",
+    "init_db",
+    "Base",
+    "Role",
+    "User",
+    "LostItem",
+    "FoundItem",
+    "ImageAsset",
+    "AIMatch",
+    "OwnershipClaim",
+    "Notification",
+    "RecoveryRecord",
+    "AuditLog",
+    "AgentTask",
+    "NotificationPreference",
+    "EmailLog",
+    "SupportTicket",
+]

@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Search, Filter } from "lucide-react";
+import { Search, Filter, Mic } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { ITEM_CATEGORIES } from "../constants";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoiceInput } from "../hooks/useVoiceInput";
 import ItemCard from "../components/ItemCard";
 
 export default function BrowseItemsPage() {
+  const { language, t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -14,6 +17,18 @@ export default function BrowseItemsPage() {
   const [typeFilter, setTypeFilter] = useState(searchParams.get("type") || "all");
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get("category") || "all");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "all");
+
+  const handleSearchChange = (val) => {
+    setQuery(val);
+    const next = new URLSearchParams(searchParams);
+    if (val) next.set("q", val);
+    else next.delete("q");
+    setSearchParams(next, { replace: true });
+  };
+
+  const { supported: voiceSupported, listening, startListening } = useVoiceInput(language, (transcript) => {
+    handleSearchChange(transcript);
+  });
 
   useEffect(() => {
     const fetchItems = async () => {
@@ -36,21 +51,13 @@ export default function BrowseItemsPage() {
     fetchItems();
   }, [query, typeFilter, categoryFilter, statusFilter]);
 
-  const handleSearchChange = (val) => {
-    setQuery(val);
-    const next = new URLSearchParams(searchParams);
-    if (val) next.set("q", val);
-    else next.delete("q");
-    setSearchParams(next, { replace: true });
-  };
-
   return (
     <div className="container page-section">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Browse Campus Lost &amp; Found</h1>
+          <h1 className="section-title">{t("browse_title")}</h1>
           <p className="section-subtitle">
-            Search all active reports by keyword, category, type, or status. Private contact info is never exposed publicly.
+            Search all active reports by keyword, voice, category, type, or status. Private contact info is never exposed publicly.
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--text-muted)", fontSize: "0.9rem" }}>
@@ -60,7 +67,7 @@ export default function BrowseItemsPage() {
       </div>
 
       <div className="filters-bar">
-        <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 6 }}>
           <Search size={17} color="#64748b" style={{ position: "absolute", left: 12 }} />
           <input
             type="text"
@@ -70,6 +77,17 @@ export default function BrowseItemsPage() {
             value={query}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
+          {voiceSupported && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={startListening}
+              title="Voice Search"
+              style={listening ? { borderColor: "#ef4444", color: "#ef4444", flexShrink: 0 } : { flexShrink: 0 }}
+            >
+              <Mic size={16} />
+            </button>
+          )}
         </div>
 
         <select

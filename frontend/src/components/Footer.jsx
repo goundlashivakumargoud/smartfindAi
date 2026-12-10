@@ -12,17 +12,17 @@ export default function Footer() {
               SmartFind AI
             </div>
             <p style={{ margin: 0, fontSize: "0.9rem", maxWidth: "360px", color: "#94a3b8" }}>
-              &ldquo;Lost something? Let&apos;s find it together.&rdquo; An intelligent campus lost &amp; found platform powered by collaborative AI agents and human-verified ownership workflows.
+              &ldquo;Lost something? Let&apos;s find it together.&rdquo; An intelligent campus lost &amp; found ecosystem powered by collaborative AI agents and human-verified ownership workflows.
             </p>
           </div>
 
           <div>
-            <h4 style={{ margin: "0 0 12px", color: "#fff", fontSize: "0.95rem" }}>Quick Links</h4>
+            <h4 style={{ margin: "0 0 12px", color: "#fff", fontSize: "0.95rem" }}>Explore Campus</h4>
             <div style={{ display: "grid", gap: "8px", fontSize: "0.88rem" }}>
               <Link to="/browse">Browse Lost &amp; Found</Link>
-              <Link to="/report-lost">Report Lost Item</Link>
-              <Link to="/report-found">Report Found Item</Link>
-              <Link to="/matching">AI Matching Dashboard</Link>
+              <Link to="/campus-map">Interactive Campus Map</Link>
+              <Link to="/analytics">Analytics Dashboard</Link>
+              <Link to="/support">Feedback &amp; Support Center</Link>
             </div>
           </div>
 
@@ -39,7 +39,7 @@ export default function Footer() {
 
         <div className="footer-bottom">
           <span>&copy; {new Date().getFullYear()} SmartFind AI — Campus Life &amp; Multi-Agent Intelligence</span>
-          <span>Built with React, Flask, SQLite &amp; Modular AI Agents</span>
+          <span>English &bull; తెలుగు &bull; हिन्दी</span>
         </div>
       </div>
     </footer>

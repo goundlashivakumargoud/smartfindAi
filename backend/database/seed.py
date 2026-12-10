@@ -55,14 +55,16 @@ def seed_database(conn, coordinator_agent) -> None:
     if existing_users > 0:
         return
 
-    # 1. Demo Users
+    # 1. Demo Users (marked verified for immediate testing, linked to RBAC roles)
+    role_rows = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM roles").fetchall()}
     users = [
-        ("Campus Admin", "admin@smartfind.edu", generate_password_hash("Admin@123"), "admin"),
-        ("Alex Rivera", "alex@smartfind.edu", generate_password_hash("Student@123"), "student"),
-        ("Priya Sharma", "priya@smartfind.edu", generate_password_hash("Student@123"), "student"),
+        ("Campus Admin", "admin@smartfind.edu", generate_password_hash("Admin@123"), "admin", role_rows.get("admin"), 1),
+        ("Desk Staff", "staff@smartfind.edu", generate_password_hash("Staff@123"), "staff", role_rows.get("staff"), 1),
+        ("Alex Rivera", "alex@smartfind.edu", generate_password_hash("Student@123"), "student", role_rows.get("student"), 1),
+        ("Priya Sharma", "priya@smartfind.edu", generate_password_hash("Student@123"), "student", role_rows.get("student"), 1),
     ]
     conn.executemany(
-        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+        "INSERT INTO users (name, email, password_hash, role, role_id, is_verified) VALUES (?, ?, ?, ?, ?, ?)",
         users,
     )
     conn.commit()

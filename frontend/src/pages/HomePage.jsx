@@ -13,11 +13,17 @@ import {
   MapPin,
   FileText,
   Bell,
+  Mic,
+  Map,
+  BarChart3,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoiceInput } from "../hooks/useVoiceInput";
 import ItemCard from "../components/ItemCard";
 
 export default function HomePage() {
+  const { language, t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState("");
   const [recentItems, setRecentItems] = useState([]);
   const [stats, setStats] = useState({
@@ -29,6 +35,10 @@ export default function HomePage() {
   });
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+
+  const { supported: voiceSupported, listening, startListening } = useVoiceInput(language, (transcript) => {
+    setSearchTerm(transcript);
+  });
 
   useEffect(() => {
     const loadHomeData = async () => {
@@ -62,36 +72,53 @@ export default function HomePage() {
           <div>
             <div className="hero-eyebrow">
               <Sparkles size={15} />
-              Multi-Agent Campus Lost &amp; Found Platform
+              {t("hero_eyebrow")}
             </div>
             <h1 className="hero-title">SmartFind AI</h1>
-            <p className="hero-tagline">
-              &ldquo;Lost something? Let&apos;s find it together.&rdquo; Upload a photo or description and let our 6 collaborative AI agents match lost and found reports across campus.
-            </p>
+            <p className="hero-tagline">{t("hero_tagline")}</p>
 
             <form className="hero-search-bar" onSubmit={handleHeroSearch}>
               <div className="hero-search-input-wrap">
                 <Search size={18} />
                 <input
                   type="text"
-                  placeholder="Search headphones, hydro flask, library, wallet..."
+                  placeholder={t("hero_search_placeholder")}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
+              {voiceSupported && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={startListening}
+                  title="Voice Search"
+                  style={listening ? { borderColor: "#ef4444", color: "#ef4444" } : undefined}
+                >
+                  <Mic size={16} />
+                </button>
+              )}
               <button type="submit" className="btn btn-primary">
-                Search Campus
+                {t("hero_search_btn")}
               </button>
             </form>
 
             <div className="hero-cta-group">
               <Link to="/report-lost" className="btn btn-white">
                 <PlusCircle size={18} />
-                Report Lost Item
+                {t("hero_report_lost")}
               </Link>
               <Link to="/report-found" className="btn btn-outline-white">
                 <CheckCircle2 size={18} />
-                Report Found Item
+                {t("hero_report_found")}
+              </Link>
+              <Link to="/campus-map" className="btn btn-outline-white">
+                <Map size={18} />
+                {t("nav_map")}
+              </Link>
+              <Link to="/analytics" className="btn btn-outline-white">
+                <BarChart3 size={18} />
+                {t("nav_analytics")}
               </Link>
             </div>
           </div>
@@ -99,16 +126,17 @@ export default function HomePage() {
           <div className="hero-panel">
             <h3 className="hero-panel-title">
               <Cpu size={18} />
-              Active Multi-Agent Collaboration
+              {t("hero_agents_title")}
             </h3>
             <div className="agent-mini-list">
               {[
                 ["Coordinator Agent", "Orchestrating"],
                 ["Image Intelligence Agent", stats.gemini_vision_enabled ? "Gemini Vision" : "Local Vision"],
                 ["Description Matching Agent", "NLP + Synonyms"],
-                ["Location & Time Agent", "Campus Zones"],
+                ["Location Agent", "Campus Zones"],
+                ["Time Agent", "Timeline Check"],
                 ["Ownership Verification Agent", "Privacy Safe"],
-                ["Notification Agent", "Real-Time Alerts"],
+                ["Notification Agent", "Live + Email Alerts"],
               ].map(([name, mode]) => (
                 <div className="agent-mini-item" key={name}>
                   <span style={{ fontWeight: 600 }}>{name}</span>
@@ -140,7 +168,7 @@ export default function HomePage() {
             </div>
             <div>
               <div className="stat-value">{stats.total_lost}</div>
-              <div className="stat-label">Reported Lost Items</div>
+              <div className="stat-label">{t("stat_lost")}</div>
             </div>
           </div>
           <div className="stat-card">
@@ -149,7 +177,7 @@ export default function HomePage() {
             </div>
             <div>
               <div className="stat-value">{stats.total_found}</div>
-              <div className="stat-label">Reported Found Items</div>
+              <div className="stat-label">{t("stat_found")}</div>
             </div>
           </div>
           <div className="stat-card">
@@ -158,7 +186,7 @@ export default function HomePage() {
             </div>
             <div>
               <div className="stat-value">{stats.potential_matches}</div>
-              <div className="stat-label">AI Potential Matches</div>
+              <div className="stat-label">{t("stat_matches")}</div>
             </div>
           </div>
           <div className="stat-card">
@@ -167,7 +195,7 @@ export default function HomePage() {
             </div>
             <div>
               <div className="stat-value">{stats.recovered_items}</div>
-              <div className="stat-label">Verified Recoveries</div>
+              <div className="stat-label">{t("stat_recovered")}</div>
             </div>
           </div>
         </div>
@@ -178,13 +206,11 @@ export default function HomePage() {
         <div className="container">
           <div className="section-header">
             <div>
-              <h2 className="section-title">Recently Reported Items</h2>
-              <p className="section-subtitle">
-                Latest campus reports — private contact details remain hidden for student safety.
-              </p>
+              <h2 className="section-title">{t("recent_title")}</h2>
+              <p className="section-subtitle">{t("recent_subtitle")}</p>
             </div>
             <Link to="/browse" className="btn btn-secondary">
-              Browse All Items <ArrowRight size={16} />
+              {t("browse_all")} <ArrowRight size={16} />
             </Link>
           </div>
 
@@ -203,14 +229,12 @@ export default function HomePage() {
       </section>
 
       {/* How It Works */}
-      <section className="page-section" style={{ background: "#ffffff", borderTop: "1px solid var(--border)" }}>
+      <section className="page-section how-section" style={{ background: "#ffffff", borderTop: "1px solid var(--border)" }}>
         <div className="container">
           <div className="section-header">
             <div>
-              <h2 className="section-title">How SmartFind AI Works</h2>
-              <p className="section-subtitle">
-                From instant reporting to privacy-first ownership verification in 4 automated steps.
-              </p>
+              <h2 className="section-title">{t("how_title")}</h2>
+              <p className="section-subtitle">{t("how_subtitle")}</p>
             </div>
           </div>
 
@@ -221,7 +245,7 @@ export default function HomePage() {
                 <FileText size={18} /> Report Lost or Found
               </div>
               <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-secondary)" }}>
-                Submit item name, category, location, date, and an optional photo. Your email stays private.
+                Use photo AI recognition, voice dictation, and the interactive campus map. Duplicate reports are flagged automatically.
               </p>
             </div>
 
@@ -231,27 +255,27 @@ export default function HomePage() {
                 <Eye size={18} /> Multi-Agent Analysis
               </div>
               <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-secondary)" }}>
-                Image, Description, and Location/Time agents collaborate under the Coordinator Agent to rank matches.
+                Image, Description, Location, and Time agents collaborate under the Coordinator Agent to rank matches.
               </p>
             </div>
 
             <div className="step-card">
               <div className="step-num">3</div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, color: "var(--primary-dark)", fontWeight: 700 }}>
-                <Bell size={18} /> Instant Match Alerts
+                <Bell size={18} /> Live &amp; Email Alerts
               </div>
               <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-secondary)" }}>
-                The Notification Agent alerts both reporters when a promising match is discovered.
+                Real-time in-app alerts and email notifications inform both reporters when promising matches appear.
               </p>
             </div>
 
             <div className="step-card">
               <div className="step-num">4</div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, color: "var(--primary-dark)", fontWeight: 700 }}>
-                <MapPin size={18} /> Safe Verification
+                <MapPin size={18} /> QR Safe Handover
               </div>
               <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-secondary)" }}>
-                Claimants answer private item questions. Finders or admins approve the claim before handover.
+                Claimants answer private questions. Approved claims generate a scannable QR pass for verified campus pickup.
               </p>
             </div>
           </div>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, CheckCheck, Megaphone, Cpu, ShieldCheck, Truck } from "lucide-react";
-import { apiRequest } from "../api/client";
+import { Bell, CheckCheck, Megaphone, Cpu, ShieldCheck, Truck, Mail } from "lucide-react";
+import { apiRequest, getStoredToken } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const TYPE_META = {
   match: { label: "Potential Match", icon: Cpu, badge: "badge-matched" },
@@ -13,7 +14,9 @@ const TYPE_META = {
 
 export default function NotificationsPage() {
   const { user, refreshNotificationsCount } = useAuth();
+  const { t } = useLanguage();
   const [notifications, setNotifications] = useState([]);
+  const [emailLogs, setEmailLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState("all");
 
@@ -23,6 +26,10 @@ export default function NotificationsPage() {
       const data = await apiRequest("/api/notifications");
       setNotifications(data.notifications || []);
       refreshNotificationsCount();
+      if (user) {
+        const emailRes = await apiRequest("/api/email-logs");
+        setEmailLogs(emailRes.email_logs || []);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -32,6 +39,16 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     loadNotifications();
+    const token = getStoredToken();
+    if (!user || !token || typeof EventSource === "undefined") return;
+
+    const es = new EventSource(`/api/notifications/stream?token=${encodeURIComponent(token)}`);
+    es.onmessage = () => {
+      apiRequest("/api/notifications")
+        .then((d) => setNotifications(d.notifications || []))
+        .catch(() => {});
+    };
+    return () => es.close();
   }, [user]);
 
   const markRead = async (id) => {
@@ -60,9 +77,9 @@ export default function NotificationsPage() {
     <div className="container page-section">
       <div className="section-header">
         <div>
-          <h1 className="section-title">Notifications &amp; Announcements</h1>
+          <h1 className="section-title">{t("notifications_title")}</h1>
           <p className="section-subtitle">
-            Real-time alerts from the Notification Agent for potential matches, claim reviews, recoveries, and campus notices.
+            Real-time SSE alerts and email notifications for potential matches, claim reviews, recoveries, and campus notices.
           </p>
         </div>
 
@@ -79,7 +96,7 @@ export default function NotificationsPage() {
           <span>
             Showing campus-wide announcements.{" "}
             <Link to="/auth" style={{ fontWeight: 700, textDecoration: "underline" }}>Sign in</Link>{" "}
-            to receive personal match and ownership claim notifications.
+            to receive personal match alerts and email logs.
           </span>
         </div>
       )}
@@ -91,6 +108,7 @@ export default function NotificationsPage() {
           ["claim", "Claim Status"],
           ["recovery", "Recovery Updates"],
           ["announcement", "Announcements"],
+          ...(user ? [["emails", `Email Alerts (${emailLogs.length})`]] : []),
         ].map(([key, label]) => (
           <button
             key={key}
@@ -103,7 +121,31 @@ export default function NotificationsPage() {
         ))}
       </div>
 
-      {loading ? (
+      {filterType === "emails" ? (
+        emailLogs.length === 0 ? (
+          <div className="card">No email alerts dispatched for your account yet.</div>
+        ) : (
+          <div style={{ display: "grid", gap: 12 }}>
+            {emailLogs.map((em) => (
+              <div className="card" key={em.id}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
+                    <Mail size={16} color="#2563eb" />
+                    <span>{em.subject}</span>
+                  </div>
+                  <span className="badge badge-open">{em.delivery_status}</span>
+                </div>
+                <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: 6 }}>
+                  To: {em.recipient_email} &bull; {em.created_at}
+                </div>
+                <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", whiteSpace: "pre-line" }}>
+                  {em.body}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : loading ? (
         <div className="card">Loading notifications...</div>
       ) : visible.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "40px 24px" }}>
@@ -123,7 +165,7 @@ export default function NotificationsPage() {
                 key={notif.id}
                 style={{
                   borderLeft: isUnread ? "4px solid var(--primary)" : "1px solid var(--border)",
-                  background: isUnread ? "#f8fbff" : "#ffffff",
+                  background: isUnread ? "var(--bg-subtle)" : "var(--bg-surface)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>

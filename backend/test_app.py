@@ -16,6 +16,7 @@ os.close(TEST_DB_FD)
 
 import config
 config.Config.DATABASE_PATH = TEST_DB_PATH
+config.Config.DATABASE_URL = f"sqlite:///{TEST_DB_PATH}"
 
 from app import app
 from database import init_db, get_db_connection
@@ -257,11 +258,318 @@ class SmartFindAITestCase(unittest.TestCase):
             },
         )
         spam_id = spam_res.get_json()["item"]["id"]
+        # Delete spam report
         del_res = self.client.delete(
             f"/api/admin/items/lost/{spam_id}",
             headers=self._auth_header(admin_token),
         )
         self.assertEqual(del_res.status_code, 200)
+
+    def test_05_ai_image_recognition_and_duplicate_detection(self):
+        # 1. Live AI image recognition endpoint
+        ai_res = self.client.post(
+            "/api/ai/analyze-image",
+            data={"image": (make_test_png((20, 60, 180)), "blue_item.png")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(ai_res.status_code, 200)
+        ai_data = ai_res.get_json()
+        self.assertIn("dominant_colors", ai_data)
+        self.assertIn("suggested_category", ai_data)
+
+        # 2. Duplicate report detection against existing seeded lost item
+        dup_res = self.client.post(
+            "/api/lost-items",
+            data={
+                "item_name": "Sony WH-1000XM5 Wireless Headphones",
+                "category": "Electronics",
+                "description": "Midnight navy blue over-ear headphones lost near library.",
+                "lost_date": "2026-12-08",
+                "lost_location": "Central Library 2nd Floor",
+                "contact_email": "alex@smartfind.edu",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(dup_res.status_code, 409)
+        self.assertTrue(dup_res.get_json()["duplicate_detected"])
+
+        # 3. Force submit bypasses duplicate warning cleanly
+        force_res = self.client.post(
+            "/api/lost-items",
+            data={
+                "item_name": "Sony WH-1000XM5 Wireless Headphones",
+                "category": "Electronics",
+                "description": "Second pair lost by another student.",
+                "lost_date": "2026-12-08",
+                "lost_location": "Central Library 2nd Floor",
+                "contact_email": "alex@smartfind.edu",
+                "force_submit": "true",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(force_res.status_code, 201)
+
+    def test_06_college_email_verification_and_email_logs(self):
+        reg_res = self.client.post(
+            "/api/auth/register",
+            json={"name": "Meera Nair", "email": "meera@college.edu", "password": "Password123"},
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        reg_data = reg_res.get_json()
+        self.assertFalse(reg_data["user"]["is_verified"])
+        self.assertTrue(reg_data["college_domain_valid"])
+        code = reg_data.get("dev_verification_code")
+        self.assertTrue(code)
+        token = reg_data["token"]
+
+        # Verify with code
+        ver_res = self.client.post(
+            "/api/auth/verify-email",
+            headers=self._auth_header(token),
+            json={"code": code},
+        )
+        self.assertEqual(ver_res.status_code, 200)
+        self.assertTrue(ver_res.get_json()["user"]["is_verified"])
+
+        # Email log recorded
+        logs_res = self.client.get("/api/email-logs", headers=self._auth_header(token))
+        self.assertEqual(logs_res.status_code, 200)
+        self.assertGreaterEqual(len(logs_res.get_json()["email_logs"]), 1)
+
+    def test_07_qr_recovery_campus_map_analytics_and_chatbot(self):
+        admin_token = self.client.post(
+            "/api/auth/login", json={"email": "admin@smartfind.edu", "password": "Admin@123"}
+        ).get_json()["token"]
+        alex_token = self.client.post(
+            "/api/auth/login", json={"email": "alex@smartfind.edu", "password": "Student@123"}
+        ).get_json()["token"]
+
+        # Find an existing match and approve a claim to test QR generation + verification
+        matches = self.client.get("/api/matches").get_json()["matches"]
+        match_id = matches[0]["id"]
+        q_res = self.client.get(f"/api/matches/{match_id}/questions").get_json()["questions"]
+        claim_res = self.client.post(
+            "/api/claims",
+            headers=self._auth_header(alex_token),
+            json={"match_id": match_id, "answers": [{"id": q_res[0]["id"], "answer": "Midnight blue Sony headphones"}]},
+        )
+        self.assertEqual(claim_res.status_code, 201)
+        claim_id = claim_res.get_json()["claim_id"]
+
+        app_res = self.client.post(
+            f"/api/claims/{claim_id}/review",
+            headers=self._auth_header(admin_token),
+            json={"decision": "approved"},
+        )
+        self.assertEqual(app_res.status_code, 200)
+
+        claims = self.client.get("/api/claims", headers=self._auth_header(alex_token)).get_json()["claims"]
+        rec = next(c["recovery"] for c in claims if c["id"] == claim_id)
+        self.assertTrue(rec["recovery_code"].startswith("SF-REC-"))
+
+        # Fetch QR code PNG
+        qr_res = self.client.get(
+            f"/api/recoveries/{rec['id']}/qr",
+            headers=self._auth_header(alex_token),
+        )
+        self.assertEqual(qr_res.status_code, 200)
+        self.assertEqual(qr_res.content_type, "image/png")
+
+        # Admin verifies QR code
+        vqr_res = self.client.post(
+            "/api/recoveries/verify-qr",
+            headers=self._auth_header(admin_token),
+            json={"recovery_code": rec["recovery_code"]},
+        )
+        self.assertEqual(vqr_res.status_code, 200)
+
+        # Campus buildings, Analytics, and Multilingual Chatbot
+        b_res = self.client.get("/api/campus/buildings")
+        self.assertEqual(b_res.status_code, 200)
+        self.assertGreaterEqual(len(b_res.get_json()["buildings"]), 8)
+
+        an_res = self.client.get("/api/analytics")
+        self.assertEqual(an_res.status_code, 200)
+        self.assertIn("by_category", an_res.get_json())
+
+        for lang in ("en", "te", "hi"):
+            chat_res = self.client.post("/api/chatbot", json={"message": "Find headphones", "language": lang})
+            self.assertEqual(chat_res.status_code, 200)
+            self.assertTrue(chat_res.get_json()["reply"])
+
+        sup_res = self.client.post(
+            "/api/support",
+            headers=self._auth_header(alex_token),
+            json={"topic": "Campus Desk Pickup", "message": "Is the desk open Saturday?"},
+        )
+        self.assertEqual(sup_res.status_code, 201)
+
+    def test_08_rbac_security_audit_logs_and_backup(self):
+        admin_token = self.client.post(
+            "/api/auth/login", json={"email": "admin@smartfind.edu", "password": "Admin@123"}
+        ).get_json()["token"]
+        staff_token = self.client.post(
+            "/api/auth/login", json={"email": "staff@smartfind.edu", "password": "Staff@123"}
+        ).get_json()["token"]
+        alex_token = self.client.post(
+            "/api/auth/login", json={"email": "alex@smartfind.edu", "password": "Student@123"}
+        ).get_json()["token"]
+
+        # Security headers check
+        health = self.client.get("/api/health")
+        self.assertEqual(health.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(health.headers.get("X-Frame-Options"), "SAMEORIGIN")
+
+        # Student & Staff cannot access admin-only user list
+        self.assertEqual(self.client.get("/api/admin/users", headers=self._auth_header(alex_token)).status_code, 403)
+        self.assertEqual(self.client.get("/api/admin/users", headers=self._auth_header(staff_token)).status_code, 403)
+
+        # Staff CAN access /api/claims queue
+        self.assertEqual(self.client.get("/api/claims", headers=self._auth_header(staff_token)).status_code, 200)
+
+        # Admin can inspect users, audit logs, and download safe backup (no password hashes!)
+        users_res = self.client.get("/api/admin/users", headers=self._auth_header(admin_token))
+        self.assertEqual(users_res.status_code, 200)
+        for u in users_res.get_json()["users"]:
+            self.assertNotIn("password_hash", u)
+
+        audit_res = self.client.get("/api/admin/audit-logs", headers=self._auth_header(admin_token))
+        self.assertEqual(audit_res.status_code, 200)
+        self.assertGreaterEqual(len(audit_res.get_json()["audit_logs"]), 1)
+
+        backup_res = self.client.get("/api/admin/backup", headers=self._auth_header(admin_token))
+        self.assertEqual(backup_res.status_code, 200)
+        backup_json = backup_res.get_json()
+        self.assertIn("tables", backup_json)
+        for u in backup_json["tables"]["users"]:
+            self.assertNotIn("password_hash", u)
+
+        # Privacy export for student
+        priv_res = self.client.get("/api/privacy/export", headers=self._auth_header(alex_token))
+        self.assertEqual(priv_res.status_code, 200)
+        self.assertEqual(priv_res.get_json()["user"]["email"], "alex@smartfind.edu")
+
+    def test_09_trust_spam_detection_nlp_search_and_preferences(self):
+        admin_token = self.client.post(
+            "/api/auth/login", json={"email": "admin@smartfind.edu", "password": "Admin@123"}
+        ).get_json()["token"]
+        alex_token = self.client.post(
+            "/api/auth/login", json={"email": "alex@smartfind.edu", "password": "Student@123"}
+        ).get_json()["token"]
+
+        # 1. Trust & Spam Detection flags suspicious link/scam report
+        spam_res = self.client.post(
+            "/api/lost-items",
+            json={
+                "item_name": "URGENT CLICK",
+                "category": "Other",
+                "description": "Visit http://scam.example.com and send money via crypto telegram!",
+                "lost_date": "2026-12-09",
+                "lost_location": "Campus",
+                "contact_email": "alex@smartfind.edu",
+            },
+        )
+        self.assertEqual(spam_res.status_code, 201)
+        spam_item = spam_res.get_json()["item"]
+        self.assertTrue(spam_item["is_suspicious"])
+        self.assertLess(spam_item["trust_score"], 65.0)
+
+        # Admin clears suspicious flag or removes it
+        trust_res = self.client.post(
+            f"/api/admin/items/lost/{spam_item['id']}/trust",
+            headers=self._auth_header(admin_token),
+        )
+        self.assertEqual(trust_res.status_code, 200)
+        self.client.delete(
+            f"/api/admin/items/lost/{spam_item['id']}",
+            headers=self._auth_header(admin_token),
+        )
+
+        # 2. Natural-language search query
+        nl_res = self.client.get("/api/items?q=headphones%20near%20library")
+        self.assertEqual(nl_res.status_code, 200)
+        self.assertGreaterEqual(len(nl_res.get_json()["items"]), 1)
+
+        # 3. Notification preferences update
+        pref_put = self.client.put(
+            "/api/notifications/preferences",
+            headers=self._auth_header(alex_token),
+            json={"in_app_enabled": True, "email_enabled": False, "reminder_enabled": True},
+        )
+        self.assertEqual(pref_put.status_code, 200)
+        self.assertFalse(pref_put.get_json()["preferences"]["email_enabled"])
+
+    def test_10_task_retries_unclaimed_reminders_and_match_review(self):
+        from app import task_runner
+        admin_token = self.client.post(
+            "/api/auth/login", json={"email": "admin@smartfind.edu", "password": "Admin@123"}
+        ).get_json()["token"]
+        staff_token = self.client.post(
+            "/api/auth/login", json={"email": "staff@smartfind.edu", "password": "Staff@123"}
+        ).get_json()["token"]
+
+        # 1. Task retry safety check
+        with get_db_connection() as conn:
+            tid = task_runner.enqueue(conn, "simulate_fail_test", {}, max_attempts=2)
+            conn.commit()
+            res1 = task_runner.process_pending(conn, coordinator)
+            row1 = next(r for r in res1 if r["id"] == tid)
+            self.assertEqual(row1["status"], "retrying")
+            res2 = task_runner.process_pending(conn, coordinator)
+            row2 = next(r for r in res2 if r["id"] == tid)
+            self.assertEqual(row2["status"], "failed")
+
+        # 2. Create an older open report & trigger unclaimed reminder sweep
+        old_res = self.client.post(
+            "/api/lost-items",
+            headers=self._auth_header(staff_token),
+            json={
+                "item_name": "Old Umbrella",
+                "category": "Other",
+                "description": "Black compact umbrella left in seminar hall.",
+                "lost_date": "2026-11-01",
+                "lost_location": "Main Auditorium",
+                "contact_email": "staff@smartfind.edu",
+            },
+        )
+        self.assertEqual(old_res.status_code, 201)
+
+        run_res = self.client.post(
+            "/api/admin/tasks/run",
+            headers=self._auth_header(admin_token),
+            json={"include_reminders": True, "days_threshold": 7},
+        )
+        self.assertEqual(run_res.status_code, 200)
+
+        # 3. Staff reviews a candidate match
+        matches = self.client.get("/api/matches").get_json()["matches"]
+        if matches:
+            rev_res = self.client.post(
+                f"/api/matches/{matches[0]['id']}/review",
+                headers=self._auth_header(staff_token),
+                json={"decision": "confirmed", "note": "Verified visually by staff"},
+            )
+            self.assertEqual(rev_res.status_code, 200)
+
+    def test_11_rate_limiting_and_performance(self):
+        import time
+        from security import rate_limiter
+
+        rate_limiter.reset()
+        # Trigger auth login rate limit (>25 requests)
+        last_status = 200
+        for _ in range(28):
+            r = self.client.post("/api/auth/login", json={"email": "nobody@smartfind.edu", "password": "wrong"})
+            last_status = r.status_code
+        self.assertEqual(last_status, 429)
+        rate_limiter.reset()
+
+        # Performance check on analytics and scan
+        t0 = time.perf_counter()
+        an = self.client.get("/api/analytics")
+        dt = time.perf_counter() - t0
+        self.assertEqual(an.status_code, 200)
+        self.assertLess(dt, 1.5)
 
 
 if __name__ == "__main__":
